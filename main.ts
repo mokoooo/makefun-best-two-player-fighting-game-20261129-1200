@@ -4,13 +4,13 @@
 // timer, best-of-3 rounds (first to 2). Jab, kick and ember-bolt special, blocking with chip damage,
 // hitstop on clean hits, KO freeze and round-end banners, title / round-intro / fight / round-end /
 // match-end screens, and synthesised WebAudio hit, block, KO, whoosh and jump sounds — no audio
-// assets, no network requests. The program hands in this directory's game/ folder (game/index.html
+// assets, no network access. The program hands in this directory's game/ folder (game/index.html
 // and its ES modules under game/src/, plain static files a desktop browser loads offline) and
 // screenshots/ (4 JPEGs, the first by name the cover). It first runs an Ember Clash entry preflight
 // over the files beside this one, then copies game/ and screenshots/ to /output and writes
 // /output/dossier.json, the summary the judge reads, with the vendored make.fun library.
 //
-// Serve it locally with `node serve.ts`, then open http://localhost:8080.
+// Serve it locally with `node serve.ts`, then open the game in a desktop browser.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
