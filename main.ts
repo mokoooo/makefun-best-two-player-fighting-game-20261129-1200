@@ -1,19 +1,21 @@
-// A working best-game-01 entry (Node 22, standard library only): the game is this directory's
-// game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
-// modules, no library and no network request), and the program hands it in. It copies game/ and
-// screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library. A starting point, not a winner: Block Dodger, a
-// plain 2D canvas game where a paddle dodges falling blocks and catches coins, with a title screen,
-// score, lives and levels, game over and restart, flat colours and no sound. Build your own game
-// (any genre, any library you vendor under game/, or none), put your 3 or 4 PNG or JPEG screenshots
-// in screenshots/ (the first by name is the cover) and run it.
+// Ember Clash — a best-two-player-fighting-game-20261129-1200 entry (Node 22, standard library only):
+// a two-player fighting game for one keyboard, Ash (the Ember Dancer, crimson) vs Fern (the Root
+// Guard, teal), on a single 1280x720 stage: fixed 1/60 s step, health bars, round pips, a 60-second
+// timer, best-of-3 rounds (first to 2). Jab, kick and ember-bolt special, blocking with chip damage,
+// hitstop on clean hits, KO freeze and round-end banners, title / round-intro / fight / round-end /
+// match-end screens, and synthesised WebAudio hit, block, KO, whoosh and jump sounds — no audio
+// assets, no network requests. The program hands in this directory's game/ folder (game/index.html
+// and its ES modules under game/src/, plain static files a desktop browser loads offline) and
+// screenshots/ (4 JPEGs, the first by name the cover). It first runs an Ember Clash entry preflight
+// over the files beside this one, then copies game/ and screenshots/ to /output and writes
+// /output/dossier.json, the summary the judge reads, with the vendored make.fun library.
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
+import { closeSync, lstatSync, openSync, readdirSync, readFileSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
@@ -21,6 +23,14 @@ import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTE
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+
+/** The ES modules Ember Clash is made of: index.html loads each one, so a missing module is a game that cannot start. */
+const EMBER_CLASH_MODULES = ['config.js', 'random.js', 'world.js', 'input.js', 'render.js', 'sound.js', 'shots.js', 'main.js'];
+
+// Ember Clash entry preflight: validate this game's own inputs before anything is copied, so a
+// broken entry fails loudly here instead of shipping a half-handed-in game. Every failure throws
+// naming the file at fault.
+preflightEmberClash(here);
 
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
@@ -49,6 +59,95 @@ try {
   // grader keeps a run's output from you, so a local run (above) is where you read this before you submit.
   console.error(refusalReport(out, 'game', caps, err));
   process.exitCode = 1;
+}
+
+// ---- Ember Clash entry preflight ----
+
+/**
+ * Validate the Ember Clash entry beside this file before it is copied: the page and every game
+ * module exist and are non-empty; screenshots/ holds 3 or 4 images; shots.json parses and names
+ * exactly the screenshots present; and no file under game/ reaches for a remote URL (this game
+ * loads offline — a remote reference would break it in the grader). Throws on the first failure,
+ * naming the file, so the run fails loudly instead of handing in a broken entry.
+ */
+function preflightEmberClash(here: string): void {
+  const fail = (message: string): never => {
+    throw new Error(`Ember Clash preflight: ${message}`);
+  };
+  const isFile = (path: string): boolean => {
+    try {
+      return lstatSync(path).isFile();
+    } catch {
+      return false;
+    }
+  };
+
+  // game/index.html and every module it loads.
+  const indexPath = join(here, 'game', 'index.html');
+  if (!isFile(indexPath)) fail('game/index.html is missing (the page a browser opens)');
+  if (lstatSync(indexPath).size === 0) fail('game/index.html is empty');
+  for (const name of EMBER_CLASH_MODULES) {
+    const path = join(here, 'game', 'src', name);
+    if (!isFile(path)) fail(`game/src/${name} is missing (Ember Clash module)`);
+    if (lstatSync(path).size === 0) fail(`game/src/${name} is empty`);
+  }
+
+  // screenshots/: 3 or 4 images, and shots.json must name exactly those files.
+  const shotsDir = join(here, 'screenshots');
+  let shots: string[];
+  try {
+    shots = readdirSync(shotsDir, { withFileTypes: true })
+      .filter((e) => e.isFile() && !e.name.startsWith('.'))
+      .map((e) => e.name)
+      .sort();
+  } catch {
+    fail('screenshots/ is missing or cannot be read (it holds the 4 JPEG screenshots)');
+  }
+  if (shots.length < 3 || shots.length > 4) {
+    fail(`screenshots/ holds ${shots.length} file(s), expected 3 or 4: ${shots.join(', ') || '(none)'}`);
+  }
+  let manifest: unknown;
+  try {
+    manifest = JSON.parse(readFileSync(join(here, 'shots.json'), 'utf8'));
+  } catch (err) {
+    fail(`shots.json does not parse as JSON (${err instanceof Error ? err.message : String(err)})`);
+  }
+  if (!Array.isArray(manifest)) fail('shots.json is not a JSON array of { name, query } entries');
+  const named = manifest.map((entry) => {
+    if (typeof entry !== 'object' || entry === null || typeof (entry as { name?: unknown }).name !== 'string') {
+      fail('shots.json has an entry without a string "name"');
+    }
+    return (entry as { name: string }).name;
+  });
+  const missing = named.filter((name) => !shots.includes(name));
+  const unlisted = shots.filter((name) => !named.includes(name));
+  if (missing.length > 0) fail(`shots.json names screenshot(s) not present in screenshots/: ${missing.join(', ')}`);
+  if (unlisted.length > 0) fail(`screenshots/ holds file(s) not named in shots.json: ${unlisted.join(', ')}`);
+
+  // No remote references anywhere under game/: strip line and block comments, then look for a URL scheme.
+  const stripComments = (text: string): string =>
+    text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
+  const walk = (dir: string): string[] => {
+    const found: string[] = [];
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) found.push(...walk(path));
+      else if (entry.isFile()) found.push(path);
+    }
+    return found;
+  };
+  for (const path of walk(join(here, 'game'))) {
+    const rel = path.slice(here.length);
+    let text: string;
+    try {
+      text = readFileSync(path, 'utf8');
+    } catch {
+      fail(`${rel} cannot be read`);
+    }
+    const bare = stripComments(text);
+    const hit = bare.match(/https?:\/\/[^\s"'`)]+/);
+    if (hit !== null) fail(`${rel} references a remote URL (${hit[0]}); Ember Clash loads offline`);
+  }
 }
 
 // ---- dossier refusals: this block is the same in every make.fun game and app kit's main.ts ----
